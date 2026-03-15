@@ -1,0 +1,11 @@
+{
+    "mcpServers": {
+        "userology": {
+            "url": "http://localhost:9000/sse"
+        }
+    },
+    "preferences": {
+        "coworkScheduledTasksEnabled": false,
+        "sidebarMode": "chat"
+    }
+}

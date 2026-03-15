@@ -1,0 +1,6 @@
+# Composio integration dependencies
+composio>=0.6.0           # Composio core SDK (v3+)
+httpx>=0.27.0             # HTTP client for Userology API
+python-dotenv>=1.0.0      # Load .env files
+google-genai>=0.8.0       # Google Gemini API (Gemini Developer API)
+requests>=2.31.0          # Firebase token refresh calls

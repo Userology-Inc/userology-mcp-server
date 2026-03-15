@@ -1,0 +1,25 @@
+# Userology MCP Server - Docker ignore
+.env
+.env.*
+!.env.example
+*.db
+tokens.db
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.venv/
+dist/
+*.egg-info/
+.pytest_cache/
+.eggs/
+build/
+composio_integration/
+test_mcp.py
+*.md
+!README.md
+userology-logo.png
+claude_desktop_config.json
+mcp_url.txt
+.agents/
+.gemini/
