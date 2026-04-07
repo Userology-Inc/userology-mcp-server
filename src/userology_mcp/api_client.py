@@ -131,6 +131,13 @@ class UserologyClient:
 
         # Handle error responses
         if not response.is_success:
+            if response.status_code == 401:
+                raise APIError(
+                    401,
+                    "Your Userology session has expired. To reconnect: in Claude Code, "
+                    "run /mcp and click 'Reconnect' next to Userology, then log in again.",
+                    detail=data,
+                )
             if isinstance(data, dict):
                 msg = data.get("message", data.get("error", response.reason_phrase or "Unknown error"))
             else:

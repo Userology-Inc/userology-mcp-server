@@ -712,14 +712,67 @@ class UserologyOAuthProvider(OAuthAuthorizationServerProvider[StoredAuthCode, St
 
     async def load_access_token(self, token: str) -> StoredAccessToken | None:
         stored = self._store.get_access_token(token)
-        if stored and time.time() < stored.expires_at:
-            # Inject per-request Firebase credentials into the current asyncio
-            # task context so UserologyClient.request() picks them up without
-            # needing a shared mutable client.
+        if not stored:
+            return None
+
+        # Token still valid — inject credentials and return
+        if time.time() < stored.expires_at:
             _firebase_request_auth.set((stored.firebase_id_token, stored.tenant_id))
             return stored
-        if stored:
-            self._store.delete_access_token(token)
+
+        # Token expired — attempt silent Firebase refresh so the user doesn't
+        # have to re-authenticate every hour
+        logger.info(
+            "Access token expired for tenant=%s — attempting silent refresh",
+            stored.tenant_id,
+        )
+        try:
+            async with httpx.AsyncClient(timeout=15) as http:
+                resp = await http.post(
+                    _FIREBASE_TOKEN_URL,
+                    params={"key": self._firebase_api_key},
+                    json={
+                        "grant_type": "refresh_token",
+                        "refresh_token": stored.firebase_refresh_token,
+                    },
+                )
+                resp.raise_for_status()
+                data = resp.json()
+
+            new_id_token = data["id_token"]
+            new_refresh = data.get("refresh_token", stored.firebase_refresh_token)
+            expires_in = int(data.get("expires_in", 3600))
+
+            updated = StoredAccessToken(
+                token=stored.token,
+                client_id=stored.client_id,
+                firebase_id_token=new_id_token,
+                firebase_refresh_token=new_refresh,
+                tenant_id=stored.tenant_id,
+                expires_at=time.time() + expires_in - 300,  # 5-min buffer
+                scopes=stored.scopes,
+            )
+            self._store.save_access_token(updated)
+            _firebase_request_auth.set((new_id_token, stored.tenant_id))
+            logger.info("Silent token refresh successful for tenant=%s", stored.tenant_id)
+            return updated
+
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                "Silent token refresh failed for tenant=%s (Firebase returned %s). "
+                "User must re-authenticate: open Claude Code → run /mcp → "
+                "click Reconnect next to Userology.",
+                stored.tenant_id, exc.response.status_code,
+            )
+        except Exception as exc:
+            logger.error(
+                "Silent token refresh error for tenant=%s: %s. "
+                "User must re-authenticate: open Claude Code → run /mcp → "
+                "click Reconnect next to Userology.",
+                stored.tenant_id, exc,
+            )
+
+        self._store.delete_access_token(token)
         return None
 
     # ── Revocation ────────────────────────────────────────────────────
